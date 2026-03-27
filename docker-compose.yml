@@ -5,48 +5,97 @@ networks:
     driver: bridge
 
 volumes:
-  mysql-data:
+  minio-data:
   pg-data:
 
 services:
-  # =======================================================
-  # MySQL (ventas_db)
-  # =======================================================
-  mysql:
-    image: mysql:8.0
-    container_name: mysql
-    hostname: mysql
+  # ==============================================================
+  # MinIO (Servidor que contendrá el bucket S3 Local)
+  # ==============================================================
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    hostname: minio
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
-      MYSQL_USER: demo
-      MYSQL_PASSWORD: demo123
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: password123
     ports:
-      - "3306:3306"
+      - "9000:9000"
+      - "9001:9001"
     volumes:
-      - mysql-data:/var/lib/mysql
-      # scripts de inicialización
-      - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - minio-data:/data
+    command: server /data --console-address ":9001"
     networks:
       - trino_network
 
-  # =======================================================
-  # PostgreSQL (productos_db)
-  # =======================================================
+  # ==============================================================
+  # MinIO (Inicialización de los datos en MinIO)
+  # ==============================================================
+  minio-init:
+    image: minio/mc:latest
+    container_name: minio-init
+    depends_on:
+      - minio
+    volumes:
+      - ./data:/data_import
+    entrypoint: >
+      /bin/sh -c "
+      sleep 5;
+      mc alias set myminio http://minio:9000 admin password123;
+      mc mb myminio/datalake --ignore-existing;
+      mc cp /data_import/daily_dataset_reduced.parquet myminio/datalake/;
+      exit 0;
+      "
+    networks:
+      - trino_network
+
+  # ==============================================================
+  # Hive Metastore (HMS)
+  # ==============================================================
+  hive-metastore:
+    image: bitsondatadev/hive-metastore:latest
+    container_name: hive-metastore
+    user: root
+    environment:
+      - DB_DRIVER=derby
+    ports:
+      - "9083:9083"
+    networks:
+      - trino_network
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      export HADOOP_HOME=/opt/hadoop-3.2.0 &&
+      export HADOOP_CLASSPATH=/opt/hadoop-3.2.0/share/hadoop/tools/lib/aws-java-sdk-bundle-1.11.375.jar:/opt/hadoop-3.2.0/share/hadoop/tools/lib/hadoop-aws-3.2.0.jar &&
+      export JAVA_HOME=/usr/local/openjdk-8 &&
+      export METASTORE_PORT=9083 &&
+      echo '<configuration><property><name>fs.s3a.endpoint</name><value>http://minio:9000</value></property><property><name>fs.s3a.access.key</name><value>admin</value></property><property><name>fs.s3a.secret.key</name><value>password123</value></property><property><name>fs.s3a.path.style.access</name><value>true</value></property></configuration>' > /opt/hadoop-3.2.0/etc/hadoop/core-site.xml &&
+      /opt/apache-hive-metastore-3.0.0-bin/bin/schematool -initSchema -dbType derby &&
+      /opt/apache-hive-metastore-3.0.0-bin/bin/start-metastore
+      "
+
+  # ==============================================================
+  # PostgreSQL (households_db)
+  # ==============================================================
   postgres:
     image: postgres:15
     container_name: postgres
     hostname: postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: demo
-      POSTGRES_PASSWORD: demo123
+      POSTGRES_USER: households_user
+      POSTGRES_PASSWORD: households_password
+      POSTGRES_DB: households_db
     ports:
       - "5432:5432"
     volumes:
       - pg-data:/var/lib/postgresql/data
       # scripts de inicialización
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+      # Archivo CSV a cargar (montado en /data_import)
+      - ./data:/data_import
     networks:
       - trino_network
 
@@ -65,8 +114,8 @@ services:
       - ./trino/conf:/etc/trino
       - ./trino/conf/catalog:/etc/trino/catalog
     depends_on:
-      - mysql
       - postgres
+      - minio
     ports:
       - "8080:8080"
     networks:
