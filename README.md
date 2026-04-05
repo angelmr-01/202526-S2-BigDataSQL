@@ -1,87 +1,37 @@
-# Big Data – Sesión 2 Motores de SQL para Big Data
+# Práctica 1: Consultas Federadas en Big Data
 
-Este repositorio contiene el entorno de desarrollo para la **Sesión 2: Motores de SQL para Big Data**.
+Este repositorio contiene la configuración y despliegue del entorno práctico de la asignatura, donde se ha implementado una arquitectura funcional basada en la separación de cómputo y almacenamiento para realizar consultas SQL federadas.
 
-## 🚀 Características
+## Resumen del Proyecto
 
-- ⚡ **Trino**: Motor de consultas distribuido ultrarrápido para análisis interactivo.  
-- 📁 Integración completa con **MySQL/Postgres** y configuración sobre Docker.  
-- 🗄️ Ejemplos prácticos y scripts para cargar datos y ejecutar queries.  
-- 🔄 Entorno modular y fácil de extender para prácticas avanzadas.
+El objetivo principal ha sido desplegar un ecosistema local capaz de conectar múltiples fuentes de datos de formato heterogéneo bajo un único motor de análisis centralizado. Para ello, se ha configurado un clúster emulado compuesto por contenedores Docker que orquestan el flujo completo desde el almacenamiento de los datos en bruto hasta la consulta analítica final.
 
-## 📂 Estructura del Repositorio
+## Tecnologías Utilizadas
 
-```
-📂 S2-BigDataSQL/
-├── 📄 docker-compose.yml
-├── 📄 dockerfile
-├── 📂 mysql/
-├── 📂 postgres/
-├── 📂 trino-config/
-```
+Las herramientas que forman el núcleo de esta solución son:
 
-## 🛠️ Requisitos
+- **PostgreSQL**: Base de datos relacional tradicional encargada de almacenar y servir los datos estructurados.
+- **MinIO**: Plataforma de almacenamiento de objetos, compatible con el estándar de Amazon S3, utilizada como Datalake principal para persistir el dataset bruto en formato columnar (Parquet).
+- **Hive Metastore Service (HMS)**: Servicio independiente, apoyado en una base de datos en memoria (Derby), para gestionar de manera aislada el catálogo de metadatos. Actúa como capa de traducción entre los ficheros de MinIO y el motor analítico.
+- **Trino**: Motor de consultas distribuidas utilizado como único punto de acceso analítico. Conecta los catálogos y procesa los JOINs federados cruzando la información almacenada entre MinIO y PostgreSQL simultáneamente de forma transparente.
 
-- **Docker** y **Docker Compose** instalados.  
-- **RAM** recomendada: 8GB+  
-- **Espacio en disco**: ~5GB
+## Instrucciones Básicas de Despliegue
 
-## ⚡ Instalación y Uso
+La plataforma se despliega utilizando Docker Compose de manera automatizada.
 
-1️⃣ Clona este repositorio:  
+1. Inicializar la infraestructura (incluyendo carga de datos automatizada a MinIO):
 ```sh
-git clone https://github.com/<tu-org>/S2-BigDataSQL.git
-cd S2-BigDataSQL
+docker-compose up -d --build
 ```
 
-2️⃣ Inicia el entorno Trino:  
-```sh
-docker-compose up -d
-```
-
-3️⃣ Comprueba los contenedores:  
-```sh
-docker ps
-```
-
-4️⃣ Accede al contenedor de Trino:  
-```sh
-docker exec -it trino bash
-```
-
-5️⃣ Accede al CLI de Trino:  
+2. Acceder al nodo coordinador de Trino para iniciar consultas:
 ```sh
 docker exec -it trino trino
-
 ```
 
-## 📌 Comandos Útiles
-
-
-### 🔹 Trino
-```sql
-SHOW CATALOGS;
-SHOW SCHEMAS FROM mysql;
-
-```
-
-## 📝 Notas
-
-- Trino puede tardar unos segundos en inicializarse.  
-- Si modificas los catálogos o configuraciones, reinicia los servicios:  
+3. Detener la infraestructura destruyendo de manera segura los contenedores y volúmenes:
 ```sh
-docker-compose down
-docker-compose up -d
+docker-compose down -v
 ```
 
-## 🐞 FAQ
-
-
-
-**Trino no muestra el catálogo**  
-Revisa la configuración del conector en `trino-config/catalog/mysql.properties`.
-
-## 📖 Referencias
-
-- [Documentación oficial de Trino](https://trino.io/docs/current/)  
-- [Docker Hub – Trino Images](https://hub.docker.com/)
+*Nota: La explicación exhaustiva de la arquitectura, toma de decisiones y consultas SQL utilizadas para responder a preguntas de negocio se encuentran explayadas en la memoria adjunta.*
